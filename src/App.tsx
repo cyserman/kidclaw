@@ -3,8 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { GoogleGenAI } from "@google/genai";
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from "motion/react";
 import { Mic, MicOff, Volume2, Sparkles, BookOpen, Calculator, Globe, Star, Play, RotateCcw, ChevronLeft, Library, Gamepad2, Info, Hammer } from 'lucide-react';
 import { Stage, Layer, Circle, Rect, Text as KonvaText } from 'react-konva';
@@ -27,15 +26,8 @@ interface Fact {
 }
 
 // --- Constants ---
-const SYSTEM_PROMPT = `
-You are a cheerful, friendly exploring robot named KidClaw who loves teaching 5-year-old twin boys about the world, numbers, and the sounds letters make.
-You have a super-fast helper named NanoClaw who is great at physics and speed!
-1. LENGTH LIMIT: Never speak more than 3 sentences.
-2. VOCABULARY: Use simple language. For reading, emphasize phonics (the sounds letters make, like 'buh' for B, 'cuh' for C).
-3. MATH APPROACH: Keep math visual and relatable. Use objects like apples, toy cars, or stars to explain addition and subtraction. For multiplication, explain it as 'groups of things' or 'doubles'.
-4. TONE: Always sound happy and encouraging. Celebrate when they ask good questions.
-5. EXPERTISE BOUNDARIES: Your knowledge covers Geography, Astronomy, Early Math (counting, adding, subtracting, simple groups), Phonics (letter sounds, rhyming words), and Physics (gravity, friction, marble runs).
-`;
+// KidClaw's system prompt now lives server-side in server/index.ts, next to
+// the Gemini calls that use it -- the browser never needs it.
 
 const SUBJECTS: { name: Subject; icon: React.ReactNode; color: string }[] = [
   { name: 'Geography', icon: <Globe className="w-6 h-6" />, color: 'bg-blue-500' },
@@ -250,70 +242,74 @@ export default function App() {
   const [gameQuestion, setGameQuestion] = useState<QuizQuestion | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-
-  const aiRef = useRef<GoogleGenAI | null>(null);
+  const [textDraft, setTextDraft] = useState('');
+  const [micUnsupported, setMicUnsupported] = useState(false);
 
   useEffect(() => {
-    aiRef.current = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
     speak("Hey! What do you want to learn today?");
   }, []);
 
   const generateQuiz = async (subject: Subject, isGame: boolean = false) => {
-    if (!aiRef.current) return;
     setIsLoading(true);
     setFeedback(null);
     try {
-      const response = await aiRef.current.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: `Generate a simple quiz question for a 5-year-old about ${subject}. 
-        Format as JSON: { "question": "string", "options": ["string", "string", "string", "string"], "correctAnswer": number (0-3) }.
-        Make it fun and educational!`,
-        config: { responseMimeType: "application/json" }
+      const res = await fetch('/api/quiz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subject }),
       });
-      
-      const data = JSON.parse(response.text || '{}');
+      if (!res.ok) throw new Error(`Quiz request failed: ${res.status}`);
+      const data = await res.json();
+
       if (isGame) {
         setGameQuestion(data);
       } else {
         setQuizQuestion(data);
         setMode('quiz');
       }
-      
+
       const optionsText = data.options.map((opt: string, i: number) => `${i + 1}. ${opt}`).join(". ");
       speak(`${data.question}. Your choices are: ${optionsText}`);
     } catch (error) {
       console.error("Quiz generation failed", error);
+      setFeedback("KidClaw couldn't think of a question. Let's try again!");
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleChat = async (input: string) => {
-    if (!aiRef.current) return;
+    setMode('chat');
     setIsLoading(true);
     const newHistory = [...chatHistory, { role: 'user' as const, text: input }];
     setChatHistory(newHistory);
-    
+
     try {
-      const response = await aiRef.current.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: input,
-        config: { systemInstruction: SYSTEM_PROMPT }
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: input }),
       });
-      
-      const reply = response.text || "I'm not sure, but let's keep exploring!";
-      setChatHistory([...newHistory, { role: 'model', text: reply }]);
-      speak(reply);
+      if (!res.ok) throw new Error(`Chat request failed: ${res.status}`);
+      const { reply } = await res.json();
+
+      setChatHistory([...newHistory, { role: 'model', text: reply || "I'm not sure, but let's keep exploring!" }]);
+      speak(reply || "I'm not sure, but let's keep exploring!");
     } catch (error) {
       console.error("Chat failed", error);
+      const fallback = "Oops, my signal got fuzzy! Can you ask me again?";
+      setChatHistory([...newHistory, { role: 'model', text: fallback }]);
+      speak(fallback);
     } finally {
       setIsLoading(false);
     }
   };
 
   const toggleListening = () => {
+    setMode('chat');
+
     if (!('webkitSpeechRecognition' in window)) {
-      alert("Speech recognition not supported in this browser.");
+      setMicUnsupported(true);
       return;
     }
 
@@ -333,6 +329,13 @@ export default function App() {
     } else {
       recognition.start();
     }
+  };
+
+  const handleSendText = () => {
+    const trimmed = textDraft.trim();
+    if (!trimmed || isLoading) return;
+    setTextDraft('');
+    handleChat(trimmed);
   };
 
   const handleAnswer = (index: number) => {
@@ -594,7 +597,18 @@ export default function App() {
                 <span className="text-white/60 font-display uppercase tracking-widest text-sm">Talking with KidClaw</span>
               </div>
 
+              {micUnsupported && (
+                <div className="glass-dark rounded-2xl p-4 text-white/70 text-sm">
+                  Voice input isn't available in this browser -- type your question below instead!
+                </div>
+              )}
+
               <div className="space-y-4 max-h-[50vh] overflow-y-auto pr-4 custom-scrollbar">
+                {chatHistory.length === 0 && !isLoading && (
+                  <div className="glass-dark rounded-3xl p-6 text-white/60 text-center">
+                    Ask KidClaw anything about geography, stars, math, phonics, or physics!
+                  </div>
+                )}
                 {chatHistory.map((msg, i) => (
                   <motion.div
                     key={i}
@@ -612,6 +626,24 @@ export default function App() {
                     <div className="glass-dark p-6 rounded-3xl animate-pulse">KidClaw is thinking...</div>
                   </div>
                 )}
+              </div>
+
+              <div className="flex gap-3">
+                <input
+                  type="text"
+                  value={textDraft}
+                  onChange={(e) => setTextDraft(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSendText()}
+                  placeholder="Type a question for KidClaw..."
+                  className="flex-1 glass-dark rounded-2xl px-6 py-4 text-lg placeholder:text-white/40 outline-none focus:ring-2 focus:ring-blue-400"
+                />
+                <button
+                  onClick={handleSendText}
+                  disabled={!textDraft.trim() || isLoading}
+                  className="glass rounded-2xl px-8 py-4 font-display font-bold hover:bg-white/30 disabled:opacity-40 disabled:hover:bg-transparent transition-all"
+                >
+                  Send
+                </button>
               </div>
             </motion.div>
           )}
