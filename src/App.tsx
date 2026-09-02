@@ -5,12 +5,13 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from "motion/react";
-import { Mic, MicOff, Volume2, Sparkles, BookOpen, Calculator, Globe, Star, Play, RotateCcw, ChevronLeft, Library, Gamepad2, Info, Hammer } from 'lucide-react';
+import { Mic, MicOff, Volume2, Sparkles, BookOpen, Calculator, Globe, Star, Play, RotateCcw, ChevronLeft, Library, Gamepad2, Info, Hammer, Wand2 } from 'lucide-react';
 import { Stage, Layer, Circle, Rect, Text as KonvaText } from 'react-konva';
 import MarbleRunBuilder from './components/MarbleRunBuilder';
+import GameStudio from './components/GameStudio';
 
 // --- Types ---
-type Mode = 'home' | 'quiz' | 'chat' | 'games' | 'library' | 'marble-run';
+type Mode = 'home' | 'quiz' | 'chat' | 'games' | 'library' | 'marble-run' | 'game-studio';
 type Subject = 'Geography' | 'Stars' | 'Math' | 'Phonics' | 'Physics';
 
 interface QuizQuestion {
@@ -424,10 +425,24 @@ export default function App() {
             </div>
             <span className="text-xl font-display font-bold tracking-wide pr-4 hidden md:inline">Builder</span>
           </motion.button>
+
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={() => setMode('game-studio')}
+            className="glass rounded-full p-6 flex items-center gap-4 hover:bg-white/30"
+          >
+            <div className="p-4 rounded-full bg-cyan-500">
+              <Wand2 className="w-8 h-8" />
+            </div>
+            <span className="text-xl font-display font-bold tracking-wide pr-4 hidden md:inline">Game Studio</span>
+          </motion.button>
         </div>
 
         <h1 className="text-4xl md:text-6xl font-display font-bold text-center text-glow">
-          {mode === 'home' ? "What do you want to learn today?" : mode.charAt(0).toUpperCase() + mode.slice(1)}
+          {mode === 'home'
+            ? "What do you want to learn today?"
+            : mode.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
         </h1>
       </header>
 
@@ -496,6 +511,18 @@ export default function App() {
                 <h2 className="text-2xl font-display font-bold">Marble Run Builder! 🏗️</h2>
               </div>
               <MarbleRunBuilder />
+            </motion.div>
+          )}
+
+          {mode === 'game-studio' && (
+            <motion.div key="game-studio" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-6">
+              <div className="flex items-center gap-4">
+                <button onClick={() => setMode('home')} className="glass p-3 rounded-full hover:bg-white/30">
+                  <ChevronLeft className="w-6 h-6" />
+                </button>
+                <h2 className="text-2xl font-display font-bold">Build a New Game! ✨</h2>
+              </div>
+              <GameStudio />
             </motion.div>
           )}
 
