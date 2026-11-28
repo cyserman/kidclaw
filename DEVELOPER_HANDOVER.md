@@ -16,21 +16,41 @@ Build a "Play Store Ready" experience that is vibrant, interactive, and perfectl
 
 ## 🛠️ The Tech Stack
 -   **Frontend**: React 19 + TypeScript + Tailwind CSS 4.
+-   **Backend**: Express (`/server/index.ts`) -- holds `GEMINI_API_KEY` and is the only thing that talks to Gemini. See "Server-Side AI Proxy" below before you touch anything AI-related.
 -   **Animations**: `motion` (Framer Motion) for UI transitions.
 -   **Graphics/Games**: 
     -   `react-konva` for the **Driving Quiz Game** (Canvas-based).
     -   `matter-js` for the **Marble Run Builder** (Physics engine).
+    -   Sandboxed `<iframe>` for the **Game Studio**'s Gemini-generated HTML5 games.
 -   **AI/Voice**: 
-    -   `@google/genai` (Gemini 3 Flash) for dynamic quiz generation and chat.
-    -   **Web Speech API** for STT (Speech-to-Text) and TTS (Text-to-Speech).
+    -   `@google/genai` (Gemini) for dynamic quiz generation, chat, and on-demand game generation -- called only from `server/index.ts`.
+    -   **Web Speech API** for STT (Speech-to-Text) and TTS (Text-to-Speech), both client-side (no key needed).
 
 ---
 
+## 🔒 Server-Side AI Proxy (read this before adding a Gemini call)
+The client used to instantiate `GoogleGenAI` directly with a key inlined into
+the Vite bundle via `define()`. That shipped the key in plaintext in the
+built JS -- anyone with devtools on the deployed app could read it and run up
+API usage against it. That's fixed: **the browser never holds a Gemini key.**
+
+-   `server/index.ts` is an Express app that reads `GEMINI_API_KEY` from
+    `process.env` and exposes `/api/quiz`, `/api/chat`, `/api/game-ideas`,
+    `/api/generate-game`. It serves the built `dist/` client in production.
+-   In dev, `npm run dev` runs `vite` (port 3000) and the API server
+    (port 3001, via `tsx watch`) together with `concurrently`; Vite proxies
+    `/api/*` to the Express server (see `vite.config.ts`).
+-   **Rule for any new AI feature: add a route in `server/index.ts`, call it
+    from the client with `fetch('/api/...')`. Never import `@google/genai`
+    or read an API key anywhere under `src/`.**
+
 ## 🧩 Current Features & Architecture
-1.  **Voice Chat (`/src/App.tsx`)**: Uses a strict `SYSTEM_PROMPT` to keep KidClaw's responses under 3 sentences, simple, and focused on phonics/visual math.
+1.  **Voice Chat (`/src/App.tsx`)**: Uses a strict `SYSTEM_PROMPT` (now server-side, in `server/index.ts`) to keep KidClaw's responses under 3 sentences, simple, and focused on phonics/visual math. Has both voice (mic + Web Speech STT) and a typed-text fallback for when the mic isn't available or reliable.
 2.  **Driving Quiz Game**: A Konva-based "Smash the Answer" game. Includes a **Nano Power** mode that increases speed and changes the car's aesthetic to neon cyan.
 3.  **Marble Run Builder (`/src/components/MarbleRunBuilder.tsx`)**: A Matter.js sandbox where kids place ramps, blocks, and bumpers to test gravity.
-4.  **Library**: A subject-based fact repository with interactive cards.
+4.  **Game Studio (`/src/components/GameStudio.tsx`)**: Ported from the `kids-playables` repo's AI game generator. Kids tap a suggested idea or type one; Gemini (`gemini-3-pro-preview`, via `/api/generate-game`) writes a brand-new single-file HTML5 game tuned for 5-year-olds (huge touch targets, retry logic, no dead ends -- see `GAME_STUDIO_SYSTEM_INSTRUCTION` in `server/index.ts`), rendered in a `sandbox="allow-scripts"` iframe so generated code can't touch cookies, storage, or navigate the parent page.
+5.  **Library**: A subject-based fact repository with interactive cards.
+6.  **PWA**: `public/manifest.json` + `public/sw.js` + generated icons let the app be installed to an Android tablet's home screen from Chrome ("Add to Home Screen") and reopen instantly for anything that doesn't need a live Gemini call.
 
 ---
 
