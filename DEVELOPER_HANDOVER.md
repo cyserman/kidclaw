@@ -20,14 +20,14 @@ Build a "Play Store Ready" experience that is vibrant, interactive, and perfectl
 -   **Graphics/Games**: 
     -   `react-konva` for the **Driving Quiz Game** (Canvas-based).
     -   `matter-js` for the **Marble Run Builder** (Physics engine).
--   **AI/Voice**: 
-    -   `@google/genai` (Gemini 3 Flash) for dynamic quiz generation and chat.
-    -   **Web Speech API** for STT (Speech-to-Text) and TTS (Text-to-Speech).
+-   **Content**: curated, fact-checked offline data in `src/data/` (quiz bank + Ask KidClaw cards). No AI calls at runtime.
+-   **Voice**: device Text-to-Speech only (`src/lib/voice.ts`). No speech recognition / microphone.
+-   **Offline**: installable PWA (`public/manifest.webmanifest`, `public/sw.js`), built for Android tablets.
 
 ---
 
 ## 🧩 Current Features & Architecture
-1.  **Voice Chat (`/src/App.tsx`)**: Uses a strict `SYSTEM_PROMPT` to keep KidClaw's responses under 3 sentences, simple, and focused on phonics/visual math.
+1.  **Ask KidClaw (`/src/App.tsx`, `/src/data/askCards.ts`)**: Tap-to-ask cards with pre-written answers (≤ 3 sentences). Replaced the old open voice chat.
 2.  **Driving Quiz Game**: A Konva-based "Smash the Answer" game. Includes a **Nano Power** mode that increases speed and changes the car's aesthetic to neon cyan.
 3.  **Marble Run Builder (`/src/components/MarbleRunBuilder.tsx`)**: A Matter.js sandbox where kids place ramps, blocks, and bumpers to test gravity.
 4.  **Library**: A subject-based fact repository with interactive cards.
@@ -42,12 +42,13 @@ Build a "Play Store Ready" experience that is vibrant, interactive, and perfectl
 
 ---
 
-## 📝 Critical Constraints for AI Generation
-When generating content for KidClaw:
+## 📝 Critical Constraints
+Read `AGENTS.md` first. When writing content for KidClaw:
 -   **Phonics First**: Always emphasize the *sounds* letters make (e.g., "B says 'buh'").
 -   **Visual Math**: Use "groups of things" or "doubles" instead of abstract formulas.
 -   **Safety**: No `window.alert` or `confirm`. Use custom modals.
 -   **Brevity**: KidClaw must never speak more than 3 sentences at a time.
+-   **Offline & safe**: no runtime AI, no microphone, no API keys in the client, no network requests.
 
 ---
 

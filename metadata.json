@@ -1,5 +1,5 @@
 {
   "name": "KidClaw Explorer",
-  "description": "A cheerful, glassmorphic educational app for kids featuring phonics, math, and science with voice interaction.",
-  "requestFramePermissions": ["microphone"]
+  "description": "Offline learning games for curious kids: quizzes, a driving game, a marble run builder, and Puff's Weather & Maps. No network or microphone needed.",
+  "requestFramePermissions": []
 }
